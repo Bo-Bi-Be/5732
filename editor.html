@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Thư viện truyện cá nhân</title>
+  <style>
+    :root {
+      --bg: #0f1220;
+      --panel: #161a2e;
+      --accent: #7c9cff;
+      --text: #e7e9ff;
+      --muted: #aab0ff;
+      --border: #2a2f55;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu;
+      background: linear-gradient(180deg, #0f1220, #0b0e1a);
+      color: var(--text);
+    }
+    header {
+      display: flex; gap: 12px; align-items: center; justify-content: space-between;
+      padding: 14px 18px; border-bottom: 1px solid var(--border);
+      background: rgba(22,26,46,.9); position: sticky; top: 0; z-index: 10;
+      backdrop-filter: blur(8px);
+    }
+    header h1 { font-size: 18px; margin: 0; }
+    header .actions { display: flex; gap: 8px; }
+    button {
+      background: var(--panel); color: var(--text); border: 1px solid var(--border);
+      border-radius: 10px; padding: 8px 12px; cursor: pointer;
+    }
+    button.primary { background: var(--accent); color: #0b0e1a; border-color: transparent; }
+    button.ghost { background: transparent; }
+    button:hover { filter: brightness(1.05); }
+    .layout { display: grid; grid-template-columns: 280px 1fr; min-height: calc(100vh - 56px); }
+    aside {
+      border-right: 1px solid var(--border); padding: 12px; background: rgba(22,26,46,.6);
+    }
+    .list {
+      display: grid; gap: 8px; margin-top: 10px;
+    }
+    .card {
+      border: 1px solid var(--border); border-radius: 12px; padding: 10px;
+      background: rgba(22,26,46,.8);
+    }
+    .card .title { font-weight: 600; }
+    .card .meta { font-size: 12px; color: var(--muted); }
+    main { padding: 14px; }
+    .toolbar {
+      display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px;
+      border: 1px solid var(--border); border-radius: 12px; padding: 8px;
+      background: rgba(22,26,46,.8);
+    }
+    .toolbar select, .toolbar input {
+      background: var(--panel); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 6px 8px;
+    }
+    .toolbar button { padding: 6px 10px; border-radius: 8px; }
+    .editor-wrap {
+      border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
+      background: #fff; color: #111;
+    }
+    .editor {
+      min-height: 420px; padding: 16px; outline: none;
+      font-family: "Times New Roman", serif; font-size: 16px; line-height: 1.6;
+    }
+    .editor h1, .editor h2, .editor h3 { margin-top: 1.2em; }
+    .split {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+    }
+    .field { display: grid; gap: 6px; }
+    .field label { font-size: 12px; color: var(--muted); }
+    .field input {
+      background: var(--panel); color: var(--text); border: 1px solid var(--border);
+      border-radius: 10px; padding: 8px 10px;
+    }
+    .empty { color: var(--muted); font-style: italic; }
+    .chapter-list { display: grid; gap: 6px; }
+    .chapter { display: flex; justify-content: space-between; gap: 8px; }
+    .chapter button { padding: 6px 8px; }
+    footer { padding: 10px 14px; color: var(--muted); font-size: 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>📚 Thư viện truyện cá nhân</h1>
+    <div class="actions">
+      <button class="ghost" id="btnExport">Xuất dữ liệu</button>
+      <button class="ghost" id="btnImport">Nhập dữ liệu</button>
+      <button class="primary" id="btnNewStory">+ Truyện mới</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside>
+      <div class="field">
+        <label>Tìm truyện</label>
+        <input id="search" placeholder="Nhập tên truyện…" />
+      </div>
+      <div class="list" id="storyList"></div>
+    </aside>
+
+    <main>
+      <div id="editorView" class="empty">Chọn hoặc tạo một truyện để bắt đầu.</div>
+    </main>
+  </div>
+
+  <footer>Chỉ mình bạn đọc • Lưu cục bộ bằng LocalStorage • Có thể chạy offline</footer>
+
+<script>
+  // ===== LƯU TRỮ =====
+  const KEY = 'my_wattpad_like_library_v1';
+  let db = JSON.parse(localStorage.getItem(KEY) || '{"stories":[]}');
+  let currentStoryId = null;
+  let currentChapterId = null;
+
+  const $ = (s) => document.querySelector(s);
+  const el = (t, p={}) => Object.assign(document.createElement(t), p);
+
+  function save() { localStorage.setItem(KEY, JSON.stringify(db)); renderList(); }
+
+  // ===== RENDER DANH SÁCH =====
+  function renderList() {
+    const q = $('#search').value?.toLowerCase() || '';
+    const wrap = $('#storyList'); wrap.innerHTML = '';
+    const items = db.stories.filter(s => s.title.toLowerCase().includes(q));
+    if (!items.length) return wrap.append(el('div',{className:'empty',textContent:'Chưa có truyện.'}));
+    items.forEach(s => {
+      const c = el('div',{className:'card'});
+      c.append(el('div',{className:'title',textContent:s.title}));
+      c.append(el('div',{className:'meta',textContent:`${s.chapters.length} chương`}));
+      c.onclick = () => openStory(s.id);
+      wrap.append(c);
+    });
+  }
+
+  // ===== TẠO / MỞ TRUYỆN =====
+  function newStory() {
+    const title = prompt('Tên truyện?'); if (!title) return;
+    const story = { id: crypto.randomUUID(), title, chapters: [] };
+    db.stories.unshift(story); save(); openStory(story.id);
+  }
+
+  function openStory(id) {
+    currentStoryId = id; currentChapterId = null;
+    const s = db.stories.find(x=>x.id===id);
+    $('#editorView').innerHTML = '';
+
+    const top = el('div',{className:'split'});
+    const left = el('div',{className:'card'});
+    left.append(el('div',{className:'field',innerHTML:`<label>Tên truyện</label><input id="storyTitle" value="${s.title}" />`}));
+    const chWrap = el('div',{className:'chapter-list'});
+    s.chapters.forEach(ch => {
+      const row = el('div',{className:'chapter'});
+      row.append(el('div',{textContent: ch.title}));
+      const btns = el('div');
+      btns.append(el('button',{textContent:'Mở', onclick:()=>openReader(ch.id)}));
+      btns.append(el('button',{textContent:'Sửa', onclick:()=>openChapter(ch.id)}));
+      btns.append(el('button',{textContent:'Xóa', onclick:()=>{ if(confirm('Xóa chương?')){ s.chapters = s.chapters.filter(x=>x.id!==ch.id); save(); openStory(id);} }}));
+      row.append(btns); chWrap.append(row);
+    });
+    left.append(el('hr'));
+    left.append(el('button',{textContent:'+ Chương mới', onclick:()=>newChapter()}));
+    left.append(chWrap);
+
+    const right = el('div',{className:'card'});
+    right.append(el('div',{className:'empty',textContent:'Chọn chương để soạn thảo.'}));
+
+    top.append(left, right);
+    $('#editorView').append(top);
+
+    $('#storyTitle').oninput = (e)=>{ s.title=e.target.value; save(); };
+  }
+
+  function newChapter() {
+    const s = db.stories.find(x=>x.id===currentStoryId);
+    const title = prompt('Tên chương?'); if (!title) return;
+    const ch = { id: crypto.randomUUID(), title, content: '' };
+    s.chapters.push(ch); save(); openChapter(ch.id);
+  }
+
+  // ===== READER =====
+  function openReader(chId){
+    const s = db.stories.find(x=>x.id===currentStoryId);
+    const idx = s.chapters.findIndex(x=>x.id===chId);
+    let ch = s.chapters[idx];
+
+    let fontSize = Number(localStorage.getItem('readerFontSize') || 18);
+    let dark = localStorage.getItem('readerDark') === '1';
+
+    const overlay = document.createElement('div');
+    overlay.style.cssText = `position:fixed;inset:0;z-index:999;display:flex;justify-content:center;align-items:center;${dark?'background:#0b0e1a;color:#e7e9ff':'background:#f2f2f2;color:#111'}`;
+
+    const box = document.createElement('div');
+    box.style.cssText = `max-width:900px;width:100%;height:100%;overflow:auto;padding:32px;font-family:inherit;line-height:1.7;font-size:${fontSize}px;`;
+
+    const topBar = document.createElement('div');
+    topBar.style.cssText = 'position:sticky;top:0;display:flex;gap:8px;align-items:center;padding-bottom:12px;';
+
+    const btnPrev = document.createElement('button'); btnPrev.textContent='← Chương trước';
+    const btnNext = document.createElement('button'); btnNext.textContent='Chương sau →';
+    const btnDark = document.createElement('button'); btnDark.textContent='🌙';
+    const fontInput = document.createElement('input'); fontInput.type='number'; fontInput.value=fontSize; fontInput.style.width='70px';
+    const close = document.createElement('button'); close.textContent='Đóng';
+
+    topBar.append(btnPrev, btnNext, btnDark, fontInput, close);
+
+    const content = document.createElement('div');
+    content.innerHTML = `<h2>${ch.title}</h2>${ch.content}`;
+
+    box.append(topBar, content);
+    overlay.append(box);
+    document.body.append(overlay);
+
+    // handlers
+    close.onclick = ()=>overlay.remove();
+
+    btnDark.onclick = ()=>{
+      dark = !dark; localStorage.setItem('readerDark', dark?'1':'0');
+      overlay.style.background = dark?'#0b0e1a':'#f2f2f2';
+      overlay.style.color = dark?'#e7e9ff':'#111';
+    };
+
+    fontInput.onchange = ()=>{
+      fontSize = Number(fontInput.value)||18;
+      localStorage.setItem('readerFontSize', fontSize);
+      box.style.fontSize = fontSize+'px';
+    };
+
+    btnPrev.onclick = ()=>{
+      if(idx>0){ overlay.remove(); openReader(s.chapters[idx-1].id); }
+    };
+    btnNext.onclick = ()=>{
+      if(idx < s.chapters.length-1){ overlay.remove(); openReader(s.chapters[idx+1].id); }
+    };
+
+    // bookmark
+    localStorage.setItem('bookmark_'+ch.id, box.scrollTop);
+    box.onscroll = ()=> localStorage.setItem('bookmark_'+ch.id, box.scrollTop);
+    box.scrollTop = Number(localStorage.getItem('bookmark_'+ch.id) || 0);
+  }
+
+  // ===== EDITOR =====
+  function openChapter(chId) {
+    currentChapterId = chId;
+    const s = db.stories.find(x=>x.id===currentStoryId);
+    const ch = s.chapters.find(x=>x.id===chId);
+
+    const right = document.querySelectorAll('.split > .card')[1];
+    right.innerHTML='';
+
+    const meta = el('div',{className:'split'});
+    meta.append(el('div',{className:'field',innerHTML:`<label>Tên chương</label><input id="chTitle" value="${ch.title}" />`}));
+    meta.append(el('div',{className:'field',innerHTML:`<label>Lưu</label><button class="primary" id="btnSave">Lưu</button>`}));
+
+    const toolbar = el('div',{className:'toolbar'});
+    toolbar.innerHTML = `
+      <button onclick="cmd('bold')"><b>B</b></button>
+      <button onclick="cmd('italic')"><i>I</i></button>
+      <button onclick="cmd('underline')"><u>U</u></button>
+      <input type="color" title="Màu chữ" onchange="cmd('foreColor', this.value)" />
+      <button onclick="cmd('strikeThrough')">S</button>
+      <select onchange="cmd('fontName', this.value)">
+        <option value="Times New Roman">Times</option>
+        <option value="Arial">Arial</option>
+        <option value="Georgia">Georgia</option>
+        <option value="Courier New">Courier</option>
+      </select>
+      <input type="number" min="10" max="72" value="16" title="Cỡ chữ (px)" onchange="cmd('fontSize', this.value)" />
+      <button onclick="cmd('insertUnorderedList')">• List</button>
+      <button onclick="cmd('insertOrderedList')">1. List</button>
+      <button onclick="cmd('justifyLeft')">Trái</button>
+      <button onclick="cmd('justifyCenter')">Giữa</button>
+      <button onclick="cmd('justifyRight')">Phải</button>
+    `;
+
+    const wrap = el('div',{className:'editor-wrap'});
+    const ed = el('div',{className:'editor', contentEditable: true});
+    ed.innerHTML = ch.content || '<p></p>';
+    wrap.append(ed);
+
+    right.append(meta, toolbar, wrap);
+
+    $('#chTitle').oninput = e=>{ ch.title=e.target.value; };
+    $('#btnSave').onclick = ()=>{ ch.content = ed.innerHTML; save(); alert('Đã lưu'); };
+  }
+
+  // ===== COMMAND =====
+  window.cmd = (c, v=null)=> document.execCommand(c, false, v);
+
+  // ===== IMPORT / EXPORT =====
+  $('#btnExport').onclick = ()=>{
+    const blob = new Blob([JSON.stringify(db, null, 2)], {type:'application/json'});
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = 'truyen-cua-toi.json'; a.click();
+  };
+  $('#btnImport').onclick = ()=>{
+    const i = document.createElement('input'); i.type='file'; i.accept='.json';
+    i.onchange = ()=>{ const r=new FileReader(); r.onload=()=>{ db=JSON.parse(r.result); save(); } ; r.readAsText(i.files[0]); };
+    i.click();
+  };
+
+  $('#btnNewStory').onclick = newStory;
+  $('#search').oninput = renderList;
+
+  renderList();
+</script>
+</body>
+</html>

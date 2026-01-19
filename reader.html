@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Đọc truyện</title>
+
+<style>
+:root {
+  --bg:#f2f2f2;
+  --text:#111;
+}
+body {
+  margin:0;
+  font-family: "Times New Roman", serif;
+  background: var(--bg);
+  color: var(--text);
+}
+.reader {
+  max-width: 900px;
+  margin: auto;
+  padding: 24px;
+  line-height: 1.7;
+}
+.topbar {
+  position: sticky;
+  top: 0;
+  background: inherit;
+  display: flex;
+  gap: 8px;
+  padding-bottom: 12px;
+}
+button, input {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid #ccc;
+}
+h2 { margin-top: 0; }
+</style>
+</head>
+
+<body>
+<div class="reader">
+  <div class="topbar">
+    <button id="prev">←</button>
+    <button id="next">→</button>
+    <button id="dark">🌙</button>
+    <input type="number" id="fontSize" min="12" max="40" step="1">
+  </div>
+
+  <h2 id="title"></h2>
+  <div id="content"></div>
+</div>
+
+<script>
+const KEY = 'my_wattpad_like_library_v1';
+const db = JSON.parse(localStorage.getItem(KEY) || '{"stories":[]}');
+
+const q = new URLSearchParams(location.search);
+const storyId = q.get('story');
+const chapterId = q.get('chapter');
+
+const story = db.stories.find(s=>s.id===storyId);
+if(!story) document.body.innerHTML='Không tìm thấy truyện';
+
+let idx = story.chapters.findIndex(c=>c.id===chapterId);
+let chapter = story.chapters[idx];
+
+const title = document.getElementById('title');
+const content = document.getElementById('content');
+
+function render(){
+  title.textContent = chapter.title;
+  content.innerHTML = chapter.content;
+}
+render();
+
+// ===== FONT SIZE =====
+const fs = document.getElementById('fontSize');
+let fontSize = Number(localStorage.getItem('readerFontSize')||18);
+fs.value = fontSize;
+document.body.style.fontSize = fontSize+'px';
+
+fs.onchange = ()=>{
+  fontSize = Number(fs.value)||18;
+  document.body.style.fontSize = fontSize+'px';
+  localStorage.setItem('readerFontSize', fontSize);
+};
+
+// ===== DARK MODE =====
+let dark = localStorage.getItem('readerDark')==='1';
+function applyDark(){
+  document.documentElement.style.setProperty('--bg', dark?'#0b0e1a':'#f2f2f2');
+  document.documentElement.style.setProperty('--text', dark?'#e7e9ff':'#111');
+}
+applyDark();
+
+document.getElementById('dark').onclick=()=>{
+  dark=!dark;
+  localStorage.setItem('readerDark', dark?'1':'0');
+  applyDark();
+};
+
+// ===== NEXT / PREV =====
+document.getElementById('prev').onclick=()=>{
+  if(idx>0){
+    idx--;
+    chapter=story.chapters[idx];
+    render();
+    saveBookmark();
+  }
+};
+document.getElementById('next').onclick=()=>{
+  if(idx<story.chapters.length-1){
+    idx++;
+    chapter=story.chapters[idx];
+    render();
+    saveBookmark();
+  }
+};
+
+// ===== BOOKMARK =====
+const box = document.documentElement;
+function saveBookmark(){
+  localStorage.setItem('bookmark_'+chapter.id, box.scrollTop);
+}
+window.onscroll = saveBookmark;
+box.scrollTop = Number(localStorage.getItem('bookmark_'+chapter.id)||0);
+</script>
+</body>
+</html>
